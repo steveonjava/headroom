@@ -23,12 +23,14 @@ and embedder-index pressure predictable.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import inspect
 import logging
 import os
 import threading
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -112,6 +114,10 @@ class BackendRouterConfig:
         backend_config_template: Template ``LocalBackendConfig`` to clone
             for each backend; only ``db_path`` / ``graph_db_path`` differ
             per project.
+        backend_factory: Builds the backend for one project's ``db_path``
+            instead of a ``LocalBackend`` from the template, for a backend
+            other than SQLite. A built backend whose ``close_on_evict`` is
+            true is closed when the LRU cap evicts it and by ``close_all()``.
         unresolved_project_fallback: Behavior when ``mode`` is PROJECT but
             ``ProjectResolver.resolve()`` returns ``None`` (no header, no
             CLI override, no ``cwd:`` in system prompt).
@@ -135,6 +141,7 @@ class BackendRouterConfig:
     global_db_path: Path
     max_open_backends: int = 16
     backend_config_template: LocalBackendConfig = field(default_factory=LocalBackendConfig)
+    backend_factory: Callable[[Path], Any] | None = None
     unresolved_project_fallback: str = "empty"
 
 
@@ -444,6 +451,12 @@ class BackendRouter:
 
             db_path.parent.mkdir(parents=True, exist_ok=True)
 
+            if self._config.backend_factory is not None:
+                built = self._config.backend_factory(db_path)
+                self._backends[db_path] = built
+                self._evict_over_cap()
+                return built  # type: ignore[no-any-return]  # a duck-typed backend
+
             template = self._config.backend_config_template
             cfg = LocalBackendConfig(
                 db_path=str(db_path),
@@ -461,22 +474,79 @@ class BackendRouter:
 
             backend = LocalBackend(cfg)
             self._backends[db_path] = backend
-
-            while len(self._backends) > self._config.max_open_backends:
-                evicted_path, _evicted = self._backends.popitem(last=False)
-                logger.debug(
-                    "event=memory_backend_evicted db_path=%s reason=lru open=%d",
-                    evicted_path,
-                    len(self._backends),
-                )
-
+            self._evict_over_cap()
             return backend
+
+    def _evict_over_cap(self) -> None:
+        """Drop least-recently-used backends past the cap. Caller holds the lock."""
+        while len(self._backends) > self._config.max_open_backends:
+            evicted_path, evicted = self._backends.popitem(last=False)
+            logger.debug(
+                "event=memory_backend_evicted db_path=%s reason=lru open=%d",
+                evicted_path,
+                len(self._backends),
+            )
+            if getattr(evicted, "close_on_evict", False):
+                _close_soon(evicted, evicted_path)
+
+    async def close_all(self) -> None:
+        """Close and drop every cached backend that holds a writer lease."""
+        with self._lock:
+            leased = [
+                (path, backend)
+                for path, backend in self._backends.items()
+                if getattr(backend, "close_on_evict", False)
+            ]
+            for path, _backend in leased:
+                del self._backends[path]
+        for path, backend in leased:
+            try:
+                result = backend.close()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:  # pragma: no cover - best effort
+                logger.warning("event=memory_backend_close_failed db_path=%s error=%s", path, exc)
 
     def open_backends(self) -> list[Path]:
         """Snapshot of currently-cached backend paths. For tests / stats."""
 
         with self._lock:
             return list(self._backends.keys())
+
+
+_PENDING_CLOSES: set[asyncio.Task[None]] = set()
+
+
+def _close_soon(backend: Any, path: Path) -> None:
+    """Close an evicted backend that holds a writer lease.
+
+    A SQLite backend can simply be dropped, but a backend that sets
+    ``close_on_evict`` (for example one holding a single-writer lock and a
+    worker thread) keeps them until closed, and a later open of the same
+    project would find it locked. The close runs on the event loop when there
+    is one; a call already queued on the backend's worker finishes first.
+    """
+    close = getattr(backend, "close", None)
+    if not callable(close):
+        return
+
+    async def _close() -> None:
+        try:
+            result = close()
+            if inspect.isawaitable(result):
+                await result
+        except Exception as exc:  # pragma: no cover - best effort
+            logger.warning("event=memory_backend_close_failed db_path=%s error=%s", path, exc)
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        asyncio.run(_close())
+        return
+    task = loop.create_task(_close())
+    # The loop holds tasks weakly; keep this one until it finishes.
+    _PENDING_CLOSES.add(task)
+    task.add_done_callback(_PENDING_CLOSES.discard)
 
 
 def _text_from_blocks(content: Any) -> str:

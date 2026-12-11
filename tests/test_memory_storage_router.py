@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 
@@ -835,3 +836,92 @@ def test_extract_system_prompt_user_cwd_cannot_override_system_field_cwd() -> No
     assert "spoofed" not in prompt
     assert resolved is not None
     assert resolved[1] == "project"
+
+
+# ---------------------------------------------------------------------------
+# Backend factory and closing evicted backends
+# ---------------------------------------------------------------------------
+
+
+class _LeasedBackend:
+    """Stands in for a backend that holds a writer lock until closed."""
+
+    close_on_evict = True
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.closed = False
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+class _PlainBackend(_LeasedBackend):
+    close_on_evict = False
+
+
+def _factory_router(tmp_path: Path, factory: type, max_open: int = 1) -> BackendRouter:
+    return BackendRouter(
+        BackendRouterConfig(
+            mode=MemoryStorageMode.PROJECT,
+            root_dir=tmp_path,
+            global_db_path=tmp_path / "memory.db",
+            max_open_backends=max_open,
+            backend_factory=factory,
+        )
+    )
+
+
+def test_backend_factory_builds_one_backend_per_project(tmp_path: Path) -> None:
+    router = _factory_router(tmp_path, _PlainBackend, max_open=4)
+
+    one, scope_one = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/one"}))
+    again, _ = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/one"}))
+    two, scope_two = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/two"}))
+
+    assert isinstance(one, _PlainBackend) and isinstance(two, _PlainBackend)
+    assert one is again
+    assert one is not two
+    assert one.path == scope_one.db_path
+    assert two.path == scope_two.db_path
+
+
+def test_router_closes_evicted_backends_that_hold_a_lease(tmp_path: Path) -> None:
+    async def run() -> None:
+        router = _factory_router(tmp_path, _LeasedBackend)
+        first, _ = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/one"}))
+        second, _ = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/two"}))
+        await asyncio.sleep(0)  # let the scheduled close run
+
+        assert isinstance(first, _LeasedBackend) and first.closed
+        assert isinstance(second, _LeasedBackend) and not second.closed
+
+        await router.close_all()
+        assert second.closed
+        assert router.open_backends() == []
+
+    asyncio.run(run())
+
+
+def test_router_closes_an_evicted_lease_without_a_running_loop(tmp_path: Path) -> None:
+    router = _factory_router(tmp_path, _LeasedBackend)
+    first, _ = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/one"}))
+    router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/two"}))
+
+    assert isinstance(first, _LeasedBackend) and first.closed
+
+
+def test_router_drops_plain_backends_without_closing_them(tmp_path: Path) -> None:
+    async def run() -> None:
+        router = _factory_router(tmp_path, _PlainBackend)
+        first, _ = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/one"}))
+        second, _ = router.backend_for(_ctx(headers={"x-headroom-cwd": "/code/two"}))
+        await asyncio.sleep(0)
+        await router.close_all()
+
+        assert isinstance(first, _PlainBackend) and not first.closed
+        assert isinstance(second, _PlainBackend) and not second.closed
+        # close_all only releases leases; plain backends stay cached.
+        assert router.open_backends() == [second.path]
+
+    asyncio.run(run())
