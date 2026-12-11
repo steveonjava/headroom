@@ -175,6 +175,11 @@ class MemoryConfig:
     enabled: bool = False
     backend: Literal["local", "qdrant-neo4j"] = "local"
     db_path: str = "headroom_memory.db"
+    # Store the embedded ("local") memory in Relate instead of SQLite. Set
+    # from the ``relate_memory_backend`` rollout feature (off by default);
+    # each SQLite path maps to a sibling Relate store directory, so turning
+    # the feature off returns to the SQLite memories unchanged.
+    relate_store: bool = False
     inject_tools: bool = True
     inject_context: bool = True
     top_k: int = 10
@@ -450,12 +455,15 @@ class MemoryHandler:
                 embedder_model=embedder_model,
                 vector_dimension=vector_dimension,
             )
-            self._backend = LocalBackend(backend_config)
-            await self._backend._ensure_initialized()
-            logger.info(
-                f"Memory: Initialized LocalBackend at {self.config.db_path} "
-                f"(embedder: {embedder_backend})"
-            )
+            if self.config.relate_store:
+                self._backend = await self._init_relate_store(backend_config)
+            else:
+                self._backend = LocalBackend(backend_config)
+                await self._backend._ensure_initialized()
+                logger.info(
+                    f"Memory: Initialized LocalBackend at {self.config.db_path} "
+                    f"(embedder: {embedder_backend})"
+                )
 
             # Per-project routing (GH #462). The router shares the same
             # backend_config_template so every project DB inherits the
@@ -514,6 +522,46 @@ class MemoryHandler:
         # Auto-import from Memory Bridge if configured
         if self.config.bridge_enabled and self.config.bridge_auto_import:
             await self._init_and_import_bridge()
+
+    async def _init_relate_store(self, template: Any) -> Any:
+        """Open the Relate store for ``template.db_path`` and route projects to Relate.
+
+        The ``relate_memory_backend`` rollout feature is on. Each project's
+        SQLite path maps to a sibling Relate store directory
+        (:func:`relate_store_path`), opened with the same embedder settings.
+        """
+        from headroom.memory.backends.relate import (
+            RelateBackend,
+            RelateBackendConfig,
+            relate_store_path,
+        )
+
+        def build(sqlite_path: Path | str) -> RelateBackend:
+            return RelateBackend(
+                RelateBackendConfig(
+                    db_path=str(relate_store_path(sqlite_path)),
+                    embedder_backend=template.embedder_backend,
+                    embedder_model=template.embedder_model,
+                    vector_dimension=template.vector_dimension,
+                )
+            )
+
+        backend = build(self.config.db_path)
+        try:
+            await backend._ensure_initialized()
+        except ImportError as exc:
+            raise ImportError(
+                "The relate_memory_backend feature is on, but relate-db is not installed. "
+                "Install it with: pip install 'headroom-ai[relate]', or turn the feature "
+                "off (unset HEADROOM_MEMORY_RELATE)."
+            ) from exc
+        self._router._config.backend_factory = build
+        logger.info(
+            "Memory: Initialized RelateBackend at %s (feature relate_memory_backend, embedder: %s)",
+            relate_store_path(self.config.db_path),
+            template.embedder_backend,
+        )
+        return backend
 
     async def _init_and_import_bridge(self) -> None:
         """Initialize the Memory Bridge and run auto-import."""
@@ -2291,9 +2339,11 @@ To SAVE: create /memories/<topic>.txt "content"
 
         try:
             hm = getattr(self._backend, "_hierarchical_memory", None)
-            if hm is None:
-                return False
-            embedder = getattr(hm, "_embedder", None) or getattr(hm, "embedder", None)
+            if hm is not None:
+                embedder = getattr(hm, "_embedder", None) or getattr(hm, "embedder", None)
+            else:
+                # RelateBackend (relate_memory_backend feature) exposes its own.
+                embedder = getattr(self._backend, "embedder", None)
             if embedder is None:
                 return False
             if not hasattr(embedder, "embed"):
@@ -2310,6 +2360,13 @@ To SAVE: create /memories/<topic>.txt "content"
         return {
             "enabled": self.config.enabled,
             "backend": self.config.backend,
+            # Storage engine of the embedded backend; Relate behind the
+            # relate_memory_backend rollout feature.
+            "store": (
+                ("relate" if self.config.relate_store else "sqlite")
+                if self.config.backend == "local"
+                else None
+            ),
             "initialized": self._initialized,
             "native_tool": self.config.use_native_tool,
             "bridge_enabled": self.config.bridge_enabled,
@@ -2317,6 +2374,9 @@ To SAVE: create /memories/<topic>.txt "content"
 
     async def close(self) -> None:
         """Close the memory backend."""
+        if self.config.relate_store:
+            # Per-project Relate stores hold a writer lease until closed.
+            await self._router.close_all()
         if self._backend is not None:
             await self._close_backend_instance(self._backend, reason="handler close")
         self._backend = None

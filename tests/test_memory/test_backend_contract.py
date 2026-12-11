@@ -10,6 +10,8 @@ from .backend_contract_support import BACKENDS, open_backend
 
 
 def _require(kind: str) -> None:
+    if kind == "relate":
+        pytest.importorskip("relate")
     if kind == "local":
         pytest.importorskip("sqlite_vec")
 

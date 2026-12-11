@@ -1869,6 +1869,9 @@ pytorch-mps = [
 redis = [
     { name = "redis" },
 ]
+relate = [
+    { name = "relate-db" },
+]
 relevance = [
     { name = "fastembed", marker = "python_full_version < '3.14' or platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "numpy" },
@@ -2021,6 +2024,7 @@ requires-dist = [
     { name = "rapidocr", marker = "(python_full_version >= '3.14' and platform_machine != 'x86_64' and extra == 'image') or (python_full_version >= '3.14' and sys_platform != 'darwin' and extra == 'image') or (python_full_version == '3.13.*' and extra == 'image')", specifier = ">=3.0,<4" },
     { name = "rapidocr-onnxruntime", marker = "python_full_version < '3.13' and extra == 'image'", specifier = ">=1.4.0,<2" },
     { name = "redis", marker = "extra == 'redis'", specifier = ">=5.0.0" },
+    { name = "relate-db", marker = "extra == 'relate'", specifier = ">=1.6,<2" },
     { name = "respx", marker = "extra == 'dev'", specifier = ">=0.20.0" },
     { name = "rich", specifier = ">=13.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.4" },
@@ -2058,7 +2062,7 @@ requires-dist = [
     { name = "xlwt", marker = "extra == 'dev'", specifier = ">=1.3.0" },
     { name = "zstandard", marker = "extra == 'proxy'", specifier = ">=0.20.0" },
 ]
-provides-extras = ["proxy", "proxy-prod", "vertex", "code", "ml", "memory", "vector", "memory-stack", "pytorch-mps", "relevance", "image", "reports", "spreadsheet", "otel", "anyllm", "langchain", "langgraph", "agno", "strands", "autogen", "mcp", "voice", "voice-train", "evals", "bedrock", "redis", "tray", "html", "dev", "all", "lean", "sandbox"]
+provides-extras = ["proxy", "proxy-prod", "vertex", "code", "ml", "memory", "vector", "memory-stack", "relate", "pytorch-mps", "relevance", "image", "reports", "spreadsheet", "otel", "anyllm", "langchain", "langgraph", "agno", "strands", "autogen", "mcp", "voice", "voice-train", "evals", "bedrock", "redis", "tray", "html", "dev", "all", "lean", "sandbox"]
 
 [[package]]
 name = "hf-xet"
@@ -5197,6 +5201,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/e3/0d/3a6cfa9ae99606afb612d8fb7a66b245a9d5ff0f29bb347c8a30b6ad561b/regex-2026.1.15-cp314-cp314t-win32.whl", hash = "sha256:e90b8db97f6f2c97eb045b51a6b2c5ed69cedd8392459e0642d4199b94fabd7e", size = 274667, upload-time = "2026-01-14T23:17:19.301Z" },
     { url = "https://files.pythonhosted.org/packages/5b/b2/297293bb0742fd06b8d8e2572db41a855cdf1cae0bf009b1cb74fe07e196/regex-2026.1.15-cp314-cp314t-win_amd64.whl", hash = "sha256:5ef19071f4ac9f0834793af85bd04a920b4407715624e40cb7a0631a11137cdf", size = 284386, upload-time = "2026-01-14T23:17:21.231Z" },
     { url = "https://files.pythonhosted.org/packages/95/e4/a3b9480c78cf8ee86626cb06f8d931d74d775897d44201ccb813097ae697/regex-2026.1.15-cp314-cp314t-win_arm64.whl", hash = "sha256:ca89c5e596fc05b015f27561b3793dc2fa0917ea0d7507eebb448efd35274a70", size = 274837, upload-time = "2026-01-14T23:17:23.146Z" },
+]
+
+[[package]]
+name = "relate-db"
+version = "1.6.0"
+source = { registry = "https://pypi.org/simple/" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/ae/3a56a7d00d8c39e744d52d2786460125582e79f7d549d86e27a88543307f/relate_db-1.6.0.tar.gz", hash = "sha256:153f0229b196c9dbb7835aab901d0899e2cbdaa5f675cbd127ce71bd9a270782", size = 7347365, upload-time = "2026-12-08T13:46:02.338Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a5/08/f7343e37959e4ec3d4e90caa7f79b3c2ae60e085d105c70587c5350cd432/relate_db-1.6.0-cp39-abi3-macosx_10_12_x86_64.whl", hash = "sha256:d2c6f8e14dac275214d35dec4e72100a2d3368dddacdfb0c7e99486131bff317", size = 13185469, upload-time = "2026-12-08T13:45:51.888Z" },
+    { url = "https://files.pythonhosted.org/packages/85/5b/1445534ffd107b0bd25a68b44f64b15e68ce1d326c78c81676458e5b1ea9/relate_db-1.6.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:91b99d0d72f37fb76faff5d93dd7cb9767987da945c3a2817dc810b12dd80c8f", size = 12252938, upload-time = "2026-12-08T13:45:54.204Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/33/e4c55e9470faab532e36ea4d981a16a241422143b9bc65a25c31f3770402/relate_db-1.6.0-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:c1c6cb3302603332b143637b3f1fb7131b420ea6cff926abe6252064d6e58bb2", size = 12934972, upload-time = "2026-12-08T13:45:56.154Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/64/31ed61ff3c3af6237f20508abe41046d3c2dd3853182e09116a311797b1b/relate_db-1.6.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:303f616148e134159bbfd300ef27103ffc6660539b9fa86add4cec05c02c6d73", size = 13604850, upload-time = "2026-12-08T13:45:58.068Z" },
+    { url = "https://files.pythonhosted.org/packages/57/84/5d92a79510ef4576760a7395ecc644a914c25b5cbe71dd581b3f990dde4c/relate_db-1.6.0-cp39-abi3-win_amd64.whl", hash = "sha256:8190439c987cd8bfb4ef117ad7155d28371714d80f5093ad0f895eac36fce92a", size = 13386612, upload-time = "2026-12-08T13:46:00.23Z" },
 ]
 
 [[package]]

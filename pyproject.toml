@@ -201,6 +201,16 @@ memory-stack = [
     "qdrant-client>=1.9.0,<2.0",
     "neo4j>=5.20.0,<7.0",
 ]
+# Embedded Relate graph database for proxy memory, behind the
+# `relate_memory_backend` rollout feature (HEADROOM_MEMORY_RELATE=1). One
+# store holds the memories, their vector and full-text indexes and the entity
+# graph, so search is one query and a save is one transaction. Apache-2.0,
+# abi3 wheels for Linux x86_64/aarch64, macOS and Windows; the embedded
+# library makes no network calls. >=1.6 is the first release with the compact
+# on-disk vector encoding. Opt-in only, so it stays out of [all].
+relate = [
+    "relate-db>=1.6,<2",
+]
 # Apple-Silicon GPU (MPS) offload for the memory embedder. Opt in at runtime with
 # HEADROOM_EMBEDDER_RUNTIME=pytorch_mps. macOS-only; intentionally excluded from [all].
 pytorch-mps = [

@@ -940,6 +940,7 @@ async def test_execute_search_update_delete_and_handler_status(
     assert handler.health_status() == {
         "enabled": False,
         "backend": "local",
+        "store": "sqlite",
         "initialized": False,
         "native_tool": True,
         "bridge_enabled": False,

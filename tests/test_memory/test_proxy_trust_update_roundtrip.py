@@ -1,4 +1,4 @@
-"""Proxy save -> update -> search trust round trip on the real local backend.
+"""Proxy save -> update -> search trust round trip on the real local and Relate backends.
 
 Trust fields describe the content version they were asserted for: an update that
 does not restate them resets the new version to confidence 0, and restating them
@@ -37,8 +37,25 @@ class _FixedEmbedder:
         return [await self.embed(t) for t in texts]
 
 
-@pytest.fixture
-def handler(tmp_path, monkeypatch) -> Any:
+@pytest.fixture(params=["local", "relate"])
+async def handler(request, tmp_path, monkeypatch) -> Any:
+    if request.param == "relate":
+        pytest.importorskip("relate")
+        from headroom.memory.backends.relate import RelateBackend, RelateBackendConfig
+
+        relate_backend = RelateBackend(
+            RelateBackendConfig(
+                db_path=str(tmp_path / "memory_relate"),
+                vector_dimension=3,
+                embedder=_FixedEmbedder(),
+            )
+        )
+        relate_handler = MemoryHandler(ProxyMemoryConfig(enabled=False), agent_type="codex")
+        relate_handler._backend = relate_backend
+        yield relate_handler
+        await relate_backend.close()
+        return
+
     async def create(cls: type, config: MemoryConfig | None = None) -> HierarchicalMemory:
         return HierarchicalMemory(
             SQLiteMemoryStore(tmp_path / "memory.db"),
@@ -55,7 +72,7 @@ def handler(tmp_path, monkeypatch) -> Any:
     )
     memory_handler = MemoryHandler(ProxyMemoryConfig(enabled=False), agent_type="codex")
     memory_handler._backend = backend
-    return memory_handler
+    yield memory_handler
 
 
 async def _save(handler: MemoryHandler, content: str, **trust: Any) -> str:

@@ -119,6 +119,17 @@ FEATURES: dict[str, FeatureSpec] = {
         legacy_env=("HEADROOM_READ_MATURATION",),
         description="Hold-back Read maturation: compress a Read once its file quiesces.",
     ),
+    "relate_memory_backend": FeatureSpec(
+        name="relate_memory_backend",
+        available_in=RolloutChannel.STABLE,
+        # Deliberately NOT default-enabled until it has had user testing. When
+        # on, the proxy's embedded memory is stored in Relate (an embedded
+        # graph database, `pip install headroom-ai[relate]`) instead of
+        # SQLite. The two stores sit side by side and are never migrated, so
+        # turning the flag off returns to the untouched SQLite memories.
+        legacy_env=("HEADROOM_MEMORY_RELATE",),
+        description="Store proxy memory in an embedded Relate graph database (opt-in).",
+    ),
     "bedrock_openai_prompt_caching": FeatureSpec(
         name="bedrock_openai_prompt_caching",
         available_in=RolloutChannel.STABLE,

@@ -268,6 +268,30 @@ config = MemoryConfig(
 )
 ```
 
+### Relate store (experimental, opt-in)
+
+The proxy can keep its embedded memory in [Relate](https://relatedb.ai), an embedded graph database, instead of SQLite. Memories, their vector and full-text indexes and the entity graph live in one store, so a search with graph expansion is one query and a save is one transaction. It is behind the `relate_memory_backend` [rollout feature](/docs/runtime-rollouts) and **off by default**.
+
+```bash
+pip install "headroom-ai[relate]"
+
+# Turn it on (either form), then restart the proxy
+HEADROOM_MEMORY_RELATE=1 headroom proxy --memory
+HEADROOM_FEATURES=relate_memory_backend headroom proxy --memory
+
+# Turn it off: unset it, or force it off
+HEADROOM_MEMORY_RELATE=0 headroom proxy --memory
+HEADROOM_DISABLE_FEATURES=relate_memory_backend headroom proxy --memory
+```
+
+What to know while it is experimental:
+
+- **Separate stores.** Each SQLite memory file `…/memory.db` gets a sibling Relate store directory `…/memory_relate/`. Nothing is migrated in either direction. Memories saved with the feature on are not visible with it off, and the SQLite memories are untouched while it is on.
+- **The choice is made at startup.** Toggling the feature takes effect when the proxy restarts. `GET /health` reports the active engine as `memory.store` (`sqlite` or `relate`).
+- **One writer per store.** Relate holds a writer lease on each open store; the proxy closes stores it evicts from its project cache and on shutdown.
+- **Memory footprint.** Relate keeps each open store resident: about 36 MB for 1k memories and 115 MB for 10k, against about 20 MB for SQLite, which reads its file through the OS page cache. The proxy keeps at most 16 project stores open.
+- **`headroom memory` CLI commands** still read the SQLite files.
+
 ### Direct Mem0 / Qdrant payload (mem0 2.x)
 
 The `qdrant-neo4j` backend (`DirectMem0Adapter`) writes facts straight into Qdrant so Mem0 can skip its extra LLM extraction. mem0ai 2.x search (`Memory.search` → `_search_vector_store`) **skips any point whose payload has no `data` field**. New writes store the fact under both:

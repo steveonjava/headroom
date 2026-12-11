@@ -58,7 +58,7 @@ class HashingEmbedder:
         return 512
 
 
-BACKENDS = ("local",)
+BACKENDS = ("local", "relate")
 
 
 @asynccontextmanager
@@ -77,6 +77,17 @@ async def open_backend(
         backend: Any = LocalBackend(config)
         with patch("headroom.memory.factory._create_embedder", return_value=embedder):
             await backend._ensure_initialized()
+    elif kind == "relate":
+        from headroom.memory.backends.relate import RelateBackend, RelateBackendConfig
+
+        config_r = RelateBackendConfig(
+            db_path=str(root / "relate"),
+            vector_dimension=DIM,
+            embedder=embedder,
+            **options,
+        )
+        backend = RelateBackend(config_r)
+        await backend._ensure_initialized()
     else:  # pragma: no cover - programming error
         raise ValueError(kind)
     try:

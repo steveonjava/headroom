@@ -1698,6 +1698,9 @@ class HeadroomProxy(
                 enabled=True,
                 backend=config.memory_backend,
                 db_path=_mem_db_path,
+                relate_store=bool(
+                    config.rollout and config.rollout.is_enabled("relate_memory_backend")
+                ),
                 inject_tools=config.memory_inject_tools,
                 use_native_tool=config.memory_use_native_tool,
                 inject_context=config.memory_inject_context,
@@ -4103,6 +4106,7 @@ def create_app(config: ProxyConfig | None = None) -> FastAPI:
             else {
                 "enabled": False,
                 "backend": None,
+                "store": None,
                 "initialized": False,
                 "native_tool": False,
                 "bridge_enabled": False,
@@ -4136,6 +4140,7 @@ def create_app(config: ProxyConfig | None = None) -> FastAPI:
                 enabled=memory_enabled,
                 ready=memory_initialized,
                 backend=memory_status["backend"],
+                store=memory_status.get("store"),
                 initialized=memory_initialized,
                 native_tool=bool(memory_status.get("native_tool", False)),
                 bridge_enabled=bool(memory_status.get("bridge_enabled", False)),
