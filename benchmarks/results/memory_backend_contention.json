@@ -1,0 +1,108 @@
+{
+  "scenario": "contention",
+  "embedder": "hash",
+  "seed": 0,
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-7.0.14-30-pve-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_count": 4,
+    "relate_db": "1.6.0",
+    "relate_build": "pypi relate-db 1.6.0",
+    "sqlite_vec": "0.1.9",
+    "sqlite": "3.45.1",
+    "headroom_commit": "40169c990"
+  },
+  "results": [
+    {
+      "backend": "local",
+      "n_other": 200,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "relate",
+      "n_other": 200,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "local",
+      "n_other": 1000,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "relate",
+      "n_other": 1000,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "local",
+      "n_other": 1600,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "relate",
+      "n_other": 1600,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "local",
+      "n_other": 2400,
+      "scenario": "contention",
+      "recall_at_10": 0.0,
+      "queries_with_zero_hits": 20,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "relate",
+      "n_other": 2400,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "local",
+      "n_other": 4000,
+      "scenario": "contention",
+      "recall_at_10": 0.0,
+      "queries_with_zero_hits": 20,
+      "queries": 20,
+      "repeat": 0
+    },
+    {
+      "backend": "relate",
+      "n_other": 4000,
+      "scenario": "contention",
+      "recall_at_10": 1.0,
+      "queries_with_zero_hits": 0,
+      "queries": 20,
+      "repeat": 0
+    }
+  ]
+}

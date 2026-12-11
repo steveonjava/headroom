@@ -1,0 +1,31 @@
+{
+  "seed": 0,
+  "summary": {
+    "local": {
+      "trials": 50,
+      "mean_memories_at_kill": 32.3,
+      "trials_with_any_inconsistency": 28,
+      "totals": {
+        "unsearchable_vector": 11,
+        "unsearchable_text": 15,
+        "ghost_index_rows": 0,
+        "stale_index_rows": 0,
+        "broken_supersede": 0,
+        "missing_entities": 48
+      }
+    },
+    "relate": {
+      "trials": 50,
+      "mean_memories_at_kill": 299.3,
+      "trials_with_any_inconsistency": 0,
+      "totals": {
+        "unsearchable_vector": 0,
+        "unsearchable_text": 0,
+        "ghost_index_rows": 0,
+        "stale_index_rows": 0,
+        "broken_supersede": 0,
+        "missing_entities": 0
+      }
+    }
+  }
+}
