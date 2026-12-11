@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import click
 
@@ -253,6 +254,26 @@ def memory_eval(
     is_flag=True,
     help="Enable debug logging (saved to results JSON)",
 )
+@click.option(
+    "--backend",
+    type=click.Choice(["local", "relate"]),
+    default="local",
+    show_default=True,
+    help="Memory backend under test: local (SQLite) or relate (needs headroom-ai[relate])",
+)
+@click.option(
+    "--drop-unsupported-params",
+    is_flag=True,
+    help="Let LiteLLM drop parameters a model rejects (e.g. temperature=0 on models that "
+    "only accept their default). Recorded in the run's configuration; changes sampling.",
+)
+@click.option(
+    "--embedder",
+    type=click.Choice(["onnx", "local"]),
+    default=None,
+    help="Embedder for the backend (default: the backend's own default). "
+    "Pass the same value when comparing backends.",
+)
 def memory_eval_v2(
     n_conversations: int | None,
     categories: str | None,
@@ -267,6 +288,9 @@ def memory_eval_v2(
     output: str | None,
     parallel: int,
     debug: bool,
+    backend: str,
+    embedder: str | None,
+    drop_unsupported_params: bool,
 ) -> None:
     """Run LoCoMo V2 evaluation with LLM-controlled memory tools.
 
@@ -295,6 +319,9 @@ def memory_eval_v2(
         output=output,
         parallel=parallel,
         debug=debug,
+        backend=backend,
+        embedder=embedder,
+        drop_unsupported_params=drop_unsupported_params,
     )
 
 
@@ -612,8 +639,16 @@ def _run_memory_eval_v2(
     output: str | None,
     parallel: int,
     debug: bool,
+    backend: str = "local",
+    embedder: str | None = None,
+    drop_unsupported_params: bool = False,
 ) -> None:
     """Run LoCoMo V2 memory evaluation (LLM-controlled tools)."""
+    if drop_unsupported_params:
+        pin_litellm_cost_map_local()
+        import litellm
+
+        litellm.drop_params = True
     # Suppress noisy pydantic warnings from litellm
     import warnings
 
@@ -649,6 +684,7 @@ def _run_memory_eval_v2(
         answer_model=answer_model,
         max_search_results=max_results,
         include_graph_expansion=not no_graph,
+        backend_factory=_memory_backend_factory(backend, embedder),
     )
 
     click.echo(f"""
@@ -664,6 +700,8 @@ Configuration:
   Answer Model:     {answer_model}
   Max Results:      {max_results}
   Graph Expansion:  {"DISABLED" if no_graph else "ENABLED"}
+  Backend:          {backend}{f" (embedder: {embedder})" if embedder else ""}
+  Drop params:      {"ENABLED (model defaults replace rejected params)" if drop_unsupported_params else "DISABLED"}
   LLM Judge:        {"ENABLED" if llm_judge else "DISABLED"}
   Parallelism:      {parallel} workers
   Debug:            {"ENABLED" if debug else "DISABLED"}
@@ -695,6 +733,36 @@ Running evaluation...
     if output:
         result.save(output)
         click.echo(f"\nResults saved to: {output}")
+
+
+def _memory_backend_factory(backend: str, embedder: str | None) -> Callable[[str], Any] | None:
+    """A per-conversation backend factory for ``memory-v2``, or ``None`` to keep
+    the evaluator's default (LocalBackend with its own embedder)."""
+    if backend == "local" and embedder is None:
+        return None
+    import tempfile
+    from pathlib import Path
+
+    def factory(user_id: str) -> Any:
+        root = Path(tempfile.mkdtemp(prefix=f"locomo_v2_{backend}_"))
+        if backend == "relate":
+            from headroom.memory.backends.relate import RelateBackend, RelateBackendConfig
+
+            return RelateBackend(
+                RelateBackendConfig(
+                    db_path=str(root / "relate"),
+                    embedder_backend=embedder or "onnx",
+                )
+            )
+        from headroom.memory.backends.local import LocalBackend, LocalBackendConfig
+
+        return LocalBackend(
+            LocalBackendConfig(
+                db_path=str(root / "memory.db"), embedder_backend=embedder or "local"
+            )
+        )
+
+    return factory
 
 
 @evals.command("probes")
